@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#17142f">
+<title>Bol Jhatpat! — Word Challenge</title>
+<style>
+:root{--bg:#17142f;--panel:#242044;--pink:#ff6fae;--yellow:#ffd166;--mint:#7ce8c5;--white:#fff}
+*{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#393064,var(--bg) 58%);color:var(--white);font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:18px}
+.app{width:min(760px,100%);background:#201d3ddd;border:1px solid #ffffff22;border-radius:28px;padding:clamp(18px,4vw,32px);box-shadow:0 22px 70px #0006}
+header{text-align:center}h1{font-size:clamp(2rem,7vw,3.4rem);margin:0;color:var(--yellow);letter-spacing:-1px}header p{margin:5px 0 20px;color:#d8d2f3}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.pill{background:#ffffff12;border:1px solid #ffffff24;padding:9px 14px;border-radius:99px;font-weight:700}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:18px 0}
+label{display:grid;gap:6px;color:#d8d2f3;font-size:.9rem}select,button{font:inherit;border:0;border-radius:13px;padding:12px;background:#373158;color:white}
+button{cursor:pointer;font-weight:800;transition:transform .12s,filter .12s}button:hover{filter:brightness(1.12);transform:translateY(-1px)}button:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.primary{background:linear-gradient(135deg,var(--pink),#a878ff);color:#20142f}.secondary{background:#39345e}.green{background:#216d60}
+.game{background:#17142f;border:1px solid #ffffff20;border-radius:22px;padding:22px;text-align:center;min-height:280px;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.status{color:var(--mint);font-weight:800;min-height:26px}.word{font-size:clamp(2.5rem,12vw,5.5rem);font-weight:950;letter-spacing:2px;line-height:1.1;margin:14px 0;text-shadow:0 5px 30px #ff6fae55;overflow-wrap:anywhere}
+.word.hidden{visibility:hidden}.hint{color:#c8c2e5;min-height:24px}.timer{font-size:2rem;font-weight:900;color:var(--yellow);font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}.actions button{min-width:125px}
+.feedback{min-height:30px;margin-top:14px;font-weight:750}.good{color:var(--mint)}.bad{color:#ff9aa8}
+.scoreboard{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}.score{background:#ffffff0d;border-radius:15px;padding:12px;text-align:center}.score strong{display:block;font-size:1.8rem;color:var(--yellow)}
+footer{text-align:center;color:#aaa4c9;font-size:.82rem;margin-top:16px;line-height:1.5}
+@media(max-width:420px){.scoreboard{grid-template-columns:1fr 1fr}.app{padding:15px}}
+</style>
+</head>
+<body>
+<main class="app">
+<header><h1>🎤 Bol Jhatpat!</h1><p>Word dekho, yaad rakho, aur waqt khatam hone se pehle bolo!</p>
+<div class="row"><span class="pill">⚡ Quick thinking</span><span class="pill">🔊 Speaker + Mic</span><span class="pill">👨‍👩‍👧 1 ya 2 players</span></div></header>
+<section class="controls" aria-label="Game settings">
+<label>Players<select id="players"><option value="1">1 Player</option><option value="2">2 Players</option></select></label>
+<label>Difficulty<select id="difficulty"><option value="easy">Easy · 5 seconds</option><option value="medium" selected>Medium · 3 seconds</option><option value="hard">Hard · 2 seconds</option></select></label>
+<label>Language<select id="language"><option value="en-US">English</option><option value="ur-PK">Urdu (if supported)</option></select></label>
+</section>
+<section class="game">
+<div class="status" id="status">Ready? Start the game!</div>
+<div class="word" id="word">BOL!</div>
+<div class="timer" id="timer">⏱ —</div>
+<div class="hint" id="hint">Word kuch seconds ke liye dikhega.</div>
+<div class="actions">
+<button class="primary" id="start">▶ Start round</button>
+<button class="green" id="speak" disabled>🎙️ Ab bolo!</button>
+<button class="secondary" id="hear">🔊 Hear word</button>
+</div>
+<div class="feedback" id="feedback" aria-live="polite"></div>
+</section>
+<div class="scoreboard">
+<div class="score"><span id="name1">Player 1</span><strong id="score1">0</strong><small>points</small></div>
+<div class="score" id="scoreBox2" hidden><span>Player 2</span><strong id="score2">0</strong><small>points</small></div>
+</div>
+<footer>Mic use karne ke liye browser permission dein. Behtar support ke liye Chrome mein HTTPS ya localhost par kholein. Mic support na ho to “Hear word” aur manual check ke bajaye naya round try kar sakte hain. Khel ko fun rakhein—rounds ke darmiyan break lena bhi achha hai.</footer>
+</main>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const words = {
+easy:["APPLE","PIZZA","RAINBOW","BANANA","MONKEY","GARDEN","ROCKET","COOKIE","TIGER","SUNSHINE","PENCIL","BUTTERFLY"],
+medium:["FLABBERGASTED","CHOCOLATE","HELICOPTER","DINOSAUR","WATERMELON","ADVENTURE","UMBRELLA","SPAGHETTI","PLAYGROUND","ASTRONAUT"],
+hard:["EXTRAORDINARY","SPECIFICATION","MISCHIEVOUS","UNBELIEVABLE","RESPONSIBILITY","PRONUNCIATION","CONGRATULATIONS","ELECTRICITY","TEMPERATURE","INDEPENDENCE"]
+};
+let scores=[0,0],player=0,current="",timerId=null,hideId=null,recognition=null,deadline=0,roundActive=false;
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+function setStatus(t){$("status").textContent=t}
+function setFeedback(t,good){$("feedback").textContent=t;$("feedback").className="feedback "+(good?"good":"bad")}
+function clearTimers(){clearInterval(timerId);clearTimeout(hideId);timerId=null;hideId=null}
+function lang(){return $("language").value}
+function say(text){if(!("speechSynthesis" in window))return; speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=lang();speechSynthesis.speak(u)}
+function updateScores(){$("score1").textContent=scores[0];$("score2").textContent=scores[1];$("scoreBox2").hidden=$("players").value!=="2";$("name1").textContent="Player 1"}
+function nextPlayer(){if($("players").value==="2"){player=1-player;setStatus("Ab Player "+(player+1)+" ki baari!")}else setStatus("Next round — ready?")}
+function startRound(){
+ clearTimers(); if(recognition){try{recognition.abort()}catch(e){}}
+ roundActive=true; const level=$("difficulty").value;const list=words[level];current=list[Math.floor(Math.random()*list.length)];
+ const seconds={easy:5,medium:3,hard:2}[level];
+ $("word").textContent=current;$("word").classList.remove("hidden");$("hint").textContent="Yaad kar lo…";$("timer").textContent="👀 "+seconds;
+ $("speak").disabled=true;$("start").disabled=true;setFeedback("",true);setStatus("Player "+(player+1)+": dekho aur yaad rakho!");
+ say(current);
+ let left=seconds;timerId=setInterval(()=>{left--;$("timer").textContent="👀 "+Math.max(left,0);if(left<=0){clearInterval(timerId);$("word").classList.add("hidden");$("timer").textContent="🎙️ GO!";$("hint").textContent="Ab mic button dabao aur word bolo."; $("speak").disabled=false;$("start").disabled=false;setStatus("Bolo! Bolo! Bolo!");}},1000);
+}
+function startListening(){
+ if(!roundActive)return;
+ if(!SpeechRecognition){setFeedback("Is browser mein speech recognition available nahi. Chrome mein try karein.",false);return}
+ $("speak").disabled=true;
+ recognition=new SpeechRecognition();recognition.lang=lang();recognition.interimResults=false;recognition.maxAlternatives=3;
+ recognition.onresult=e=>{
+  const heard=Array.from(e.results[0]).map(x=>x.transcript.toLocaleUpperCase()).join(" ");
+  const normalize=s=>s.toLocaleUpperCase().replace(/[^\p{L}\p{N}]/gu,"");
+  if(e.results[0].some(x=>normalize(x.transcript)===normalize(current))){
+   scores[player]+=1;updateScores();setFeedback("🎉 Shabash! Sahi bola: "+current+" (+1)",true);say("Excellent!");roundActive=false;nextPlayer();
+  }else{setFeedback("Aap ne kaha: “"+heard+"”. Word tha "+current+". Phir try karein!",false);$("word").textContent=current;$("word").classList.remove("hidden");}
+  $("speak").disabled=false;
+ };
+ recognition.onerror=e=>{setFeedback("Mic issue: "+e.error+". Mic permission check karein.",false);$("speak").disabled=false};
+ recognition.onend=()=>{if(roundActive)$("speak").disabled=false};
+ try{recognition.start()}catch(e){setFeedback("Mic dobara start nahi ho saka. Phir try karein.",false);$("speak").disabled=false}
+}
+$("start").addEventListener("click",startRound);
+$("speak").addEventListener("click",startListening);
+$("hear").addEventListener("click",()=>{if(current)say(current);else say("Bol Jhatpat!");});
+$("players").addEventListener("change",()=>{scores=[0,0];player=0;updateScores()});
+$("difficulty").addEventListener("change",()=>{clearTimers();roundActive=false;$("start").disabled=false;$("speak").disabled=true;$("word").textContent="BOL!";$("word").classList.remove("hidden");$("timer").textContent="⏱ —";setStatus("Ready? Start the game!")});
+updateScores();
+})();
+</script>
+</body>
+</html>
